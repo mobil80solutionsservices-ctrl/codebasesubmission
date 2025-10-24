@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GitHub Authorization - Codebase.AI</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+            color: #1e293b;
+        }
+        .container {
+            text-align: center;
+            padding: 2rem;
+            background: white;
+            border-radius: 1rem;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+            max-width: 400px;
+            width: 100%;
+        }
+        .logo {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 64px;
+            height: 64px;
+            background: #1e293b;
+            border-radius: 1rem;
+            margin-bottom: 1rem;
+        }
+        .logo-icon {
+            width: 32px;
+            height: 32px;
+            color: white;
+        }
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 4px solid #e2e8f0;
+            border-top: 4px solid #1e293b;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 1rem;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .success {
+            color: #059669;
+        }
+        .error {
+            color: #dc2626;
+        }
+        h1 {
+            font-size: 1.875rem;
+            font-weight: bold;
+            color: #1e293b;
+            margin-bottom: 0.5rem;
+        }
+        h2 {
+            font-size: 1.25rem;
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+        }
+        p {
+            color: #64748b;
+            margin-bottom: 1rem;
+        }
+        .btn {
+            display: inline-block;
+            padding: 0.75rem 1.5rem;
+            background: #1e293b;
+            color: white;
+            border-radius: 0.5rem;
+            text-decoration: none;
+            font-weight: 500;
+            transition: background-color 0.2s;
+            border: none;
+            cursor: pointer;
+        }
+        .btn:hover {
+            background: #334155;
+        }
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="logo">
+            <svg class="logo-icon" fill="currentColor" viewBox="0 0 24 24">
+                <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+            </svg>
+        </div>
+        <h1>Codebase.AI</h1>
+        
+        <div id="loading">
+            <div class="spinner"></div>
+            <h2>Connecting to GitHub...</h2>
+            <p>Please wait while we complete the authorization.</p>
+        </div>
+        
+        <div id="success" style="display: none;">
+            <div style="font-size: 3rem; margin-bottom: 1rem;">✅</div>
+            <h2 class="success">GitHub Connected Successfully!</h2>
+            <p>You can now close this window and return to Codebase.AI.</p>
+            <button class="btn" onclick="window.close()">Close Window</button>
+        </div>
+        
+        <div id="error" style="display: none;">
+            <div style="font-size: 3rem; margin-bottom: 1rem;">❌</div>
+            <h2 class="error">Authorization Failed</h2>
+            <p id="error-message">Something went wrong. Please try again.</p>
+            <button class="btn" onclick="window.close()">Close Window</button>
+        </div>
+    </div>
+
+    <script>
+        // Check URL parameters
+        const urlParams = new URLSearchParams(window.location.search);
+        const githubConnected = urlParams.get('github_connected');
+        const error = urlParams.get('error');
+        const isPopup = urlParams.get('popup') === 'true';
+        
+        console.log('GitHub callback page loaded with params:', {
+            githubConnected,
+            error,
+            isPopup,
+            hasOpener: !!window.opener
+        });
+
+        function showSuccess() {
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('success').style.display = 'block';
+            
+            if (isPopup && window.opener) {
+                console.log('Sending success message to parent window');
+                // Send success message to parent window
+                window.opener.postMessage({
+                    type: 'GITHUB_OAUTH_SUCCESS'
+                }, window.location.origin);
+                
+                console.log('Success message sent, waiting for parent to close popup');
+                // Don't close automatically - let parent window close it after receiving message
+            }
+        }
+
+        function showError(errorMessage) {
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('error').style.display = 'block';
+            document.getElementById('error-message').textContent = errorMessage;
+            
+            if (isPopup && window.opener) {
+                // Send error message to parent window
+                window.opener.postMessage({
+                    type: 'GITHUB_OAUTH_ERROR',
+                    error: errorMessage
+                }, window.location.origin);
+                
+                // Close popup after a short delay
+                setTimeout(() => {
+                    window.close();
+                }, 3000);
+            }
+        }
+
+        // Handle the result
+        if (githubConnected === 'true') {
+            showSuccess();
+        } else if (error) {
+            let errorMessage = 'Authorization failed. Please try again.';
+            
+            switch (error) {
+                case 'github_auth_failed':
+                    errorMessage = 'GitHub authorization was cancelled or failed.';
+                    break;
+                case 'github_token_failed':
+                    errorMessage = 'Failed to exchange authorization code for access token.';
+                    break;
+                case 'github_callback_failed':
+                    errorMessage = 'GitHub callback processing failed.';
+                    break;
+            }
+            
+            showError(errorMessage);
+        } else {
+            // No parameters, show error
+            showError('Invalid authorization response.');
+        }
+    </script>
+</body>
+</html>
